@@ -26,7 +26,12 @@ public class BudsTile extends TileService {
         final BudsLink l = BudsLink.get(this);
         new Thread(() -> {
             if (!l.connected) l.connectBlocking(l.address);
-            if (l.connected) l.setAnc(l.nextAnc());
+            if (!l.connected) return;
+            if (l.isT100()) {
+                if (l.hasGameMode()) l.setFeature(6, !l.gameModeOn());
+            } else {
+                l.setAnc(l.nextAnc());
+            }
         }, "buds-tile").start();
     }
 
@@ -35,12 +40,14 @@ public class BudsTile extends TileService {
         if (t == null) return;
         BudsLink l = BudsLink.get(this);
         t.setIcon(Icon.createWithResource(this, R.drawable.ic_buds_tile));
-        t.setLabel(l.connected ? BudsLink.ancLabel(l.ancMode) : "Наушники");
+        t.setLabel(l.connected ? (l.isT100() ? "Игровой режим" : BudsLink.ancLabel(l.ancMode)) : "Наушники");
         if (Build.VERSION.SDK_INT >= 29) {
             String bat = (l.batteryLeft >= 0 ? "L " + l.batteryLeft + "%" : "") + (l.batteryRight >= 0 ? "  R " + l.batteryRight + "%" : "");
             t.setSubtitle(l.connected ? bat.trim() : "нажми — подключить");
         }
-        t.setState(l.connected && l.ancMode != BudsLink.ANC_OFF && l.ancMode != 0 ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        boolean active = l.isT100() ? l.gameModeOn() : l.ancMode != BudsLink.ANC_OFF && l.ancMode != 0;
+        t.setState(l.connected && l.isT100() && !l.hasGameMode()
+                ? Tile.STATE_UNAVAILABLE : l.connected && active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         t.updateTile();
     }
 }

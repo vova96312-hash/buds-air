@@ -47,13 +47,34 @@ public class BudsService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel chan = new NotificationChannel(CHANNEL_ID, "Состояние наушников", NotificationManager.IMPORTANCE_LOW);
             chan.setShowBadge(false);
-            getSystemService(NotificationManager.class).createNotificationChannel(chan);
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(chan);
+            manager.createNotificationChannel(new NotificationChannel(
+                    "buds_low_battery", "Низкий заряд наушников", NotificationManager.IMPORTANCE_DEFAULT));
         }
     }
 
     private void updateNotification() {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm != null) nm.notify(NOTIF_ID, buildNotification());
+        if (nm == null) return;
+        nm.notify(NOTIF_ID, buildNotification());
+        if (!link.connected || !link.isT100()) {
+            lowBatteryWarnings = 0;
+            return;
+        }
+        warnLowBattery(nm, 1, link.batteryLeft, link.chargingLeft, "Левый наушник");
+        warnLowBattery(nm, 2, link.batteryRight, link.chargingRight, "Правый наушник");
+    }
+
+    private void warnLowBattery(NotificationManager manager, int side, int level, boolean charging, String label) {
+        if ((lowBatteryWarnings & side) != 0 || charging || level < 0 || level > 20) return;
+        lowBatteryWarnings |= side;
+        manager.notify(110 + side, new NotificationCompat.Builder(this, "buds_low_battery")
+                .setSmallIcon(R.drawable.ic_buds_tile)
+                .setContentTitle(label + " — " + level + "%")
+                .setContentText("Низкий заряд")
+                .setAutoCancel(true)
+                .build());
     }
 
     private Notification buildNotification() {
@@ -67,7 +88,8 @@ public class BudsService extends Service {
             if (link.batteryRight >= 0) text += "R: " + link.batteryRight + "% ";
             if (link.batteryCase >= 0) text += "C: " + link.batteryCase + "%";
             if (text.isEmpty()) text = "Данные обновляются";
-            text += " · " + BudsLink.ancLabel(link.ancMode);
+            if (!link.isT100()) text += " · " + BudsLink.ancLabel(link.ancMode);
+            else if (link.gameModeOn()) text += " · Игровой режим";
         } else {
             text = "Нажмите, чтобы открыть приложение";
         }

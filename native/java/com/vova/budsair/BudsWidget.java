@@ -36,7 +36,10 @@ public class BudsWidget extends AppWidgetProvider {
                 BudsLink link = BudsLink.get(app);
                 if (!link.connected) link.connectBlocking(link.address);
                 if (link.connected) {
-                    if (ACT_OFF.equals(a)) link.setAnc(BudsLink.ANC_OFF);
+                    if (link.isT100()) {
+                        if (ACT_ON.equals(a) && link.hasGameMode()) link.setFeature(6, !link.gameModeOn());
+                        else if (ACT_REFRESH.equals(a)) link.refresh();
+                    } else if (ACT_OFF.equals(a)) link.setAnc(BudsLink.ANC_OFF);
                     else if (ACT_ON.equals(a)) link.setAnc(link.ancOnMask());
                     else if (ACT_TRANS.equals(a)) link.setAnc(BudsLink.ANC_TRANSPARENCY);
                     else link.refresh();
@@ -88,9 +91,17 @@ public class BudsWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_left, pct(l.batteryLeft) + (l.chargingLeft ? " ⚡" : ""));
         v.setTextViewText(R.id.w_right, pct(l.batteryRight) + (l.chargingRight ? " ⚡" : ""));
         v.setTextViewText(R.id.w_case, pct(l.batteryCase) + (l.chargingCase ? " ⚡" : ""));
+        boolean t100 = l.isT100();
+        v.setViewVisibility(R.id.w_btn_off, t100 ? android.view.View.GONE : android.view.View.VISIBLE);
+        v.setViewVisibility(R.id.w_btn_trans, t100 ? android.view.View.GONE : android.view.View.VISIBLE);
+        v.setViewVisibility(R.id.w_btn_on, t100 && !l.hasGameMode() ? android.view.View.GONE : android.view.View.VISIBLE);
+        v.setTextViewText(R.id.w_btn_on, t100 ? "Игровой режим" : "Шумодав");
+        if (t100 && l.connected) {
+            v.setTextViewText(R.id.w_status, l.gameModeOn() ? "Игровой режим включён" : "Подключено");
+        }
         int m = l.ancMode;
         v.setInt(R.id.w_btn_off, "setBackgroundResource", m == BudsLink.ANC_OFF ? R.drawable.w_btn_on : R.drawable.w_btn);
-        v.setInt(R.id.w_btn_on, "setBackgroundResource", l.isAncOn(m) ? R.drawable.w_btn_on : R.drawable.w_btn);
+        v.setInt(R.id.w_btn_on, "setBackgroundResource", (t100 ? l.gameModeOn() : l.isAncOn(m)) ? R.drawable.w_btn_on : R.drawable.w_btn);
         v.setInt(R.id.w_btn_trans, "setBackgroundResource", m == BudsLink.ANC_TRANSPARENCY ? R.drawable.w_btn_on : R.drawable.w_btn);
         v.setOnClickPendingIntent(R.id.w_btn_off, pi(ctx, ACT_OFF, 1));
         v.setOnClickPendingIntent(R.id.w_btn_on, pi(ctx, ACT_ON, 2));

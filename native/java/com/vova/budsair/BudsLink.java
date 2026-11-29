@@ -234,7 +234,12 @@ public final class BudsLink {
         connecting = true; error = null; changed();
         BluetoothDevice dev;
         try { dev = a.getRemoteDevice(addr); } catch (Exception e) { connecting = false; error = "Неверный адрес"; changed(); return false; }
-        if (!addr.equals(address)) { productId = null; commands.clear(); features.clear(); gestures.clear(); }
+        if (!addr.equals(address)) {
+            productId = null; commands.clear(); features.clear(); gestures.clear();
+            batteryLeft = batteryRight = batteryCase = -1;
+            chargingLeft = chargingRight = chargingCase = false;
+            firmware = null;
+        }
         address = addr;
         try { name = dev.getName(); } catch (SecurityException ignored) {}
         prefs().edit().putString("address", addr).putString("name", name).apply();
@@ -390,7 +395,7 @@ public final class BudsLink {
                 Thread.sleep(1200);
                 if (!connected) return;
                 if (batteryLeft < 0 && batteryRight < 0) send(BATTERY, null);
-                if (ancMode == 0) send(ANC_Q, new byte[]{1, 1});
+                if (!isT100() && ancMode == 0) send(ANC_Q, new byte[]{1, 1});
                 if (features.isEmpty()) queryFeatures();
                 if (gestures.isEmpty()) send(GESTURES, null);
             } catch (InterruptedException ignored) {}
@@ -706,7 +711,17 @@ public final class BudsLink {
         queryFeatures();
     }
 
+    public boolean isT100() {
+        return "060020".equals(productId) || "061412".equals(productId)
+                || (name != null && name.toLowerCase(Locale.ROOT).matches(".*realme.*buds t100.*"));
+    }
+
+    public boolean hasGameMode() { return features.containsKey(6); }
+
+    public boolean gameModeOn() { return Integer.valueOf(1).equals(features.get(6)); }
+
     public void setAnc(int mask) {
+        if (isT100()) return;
         ancMode = mask;
         if (mask == ANC_LIGHT || mask == ANC_MEDIUM || mask == ANC_DEEP || mask == ANC_SMART) ancLevel = mask;
         error = null;

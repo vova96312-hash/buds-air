@@ -96,7 +96,8 @@
   const model = () => MODELS[(S.st.productId || store.get('product') || '').toUpperCase()] || null;
   const feat = (id) => (S.st.features || {})[id];
   const hasFeat = (id) => feat(id) !== undefined;
-  const hasCmd = (c) => { const cm = S.st.commands || []; return !cm.length || cm.includes(c); };
+  const isT100 = () => model()?.t100 === true;
+  const hasCmd = (c) => { const cm = S.st.commands || []; return cm.includes(c) || (!isT100() && !cm.length); };
 
   // режимы шумоподавления: modeType -> название
   const MT = { 1: 'Выкл', 2: 'Прозрачность', 3: 'Слабый', 4: 'Глубокий', 5: 'Шумодав', 7: 'Умный', 8: 'Средний', 10: 'Адаптивный' };
@@ -146,6 +147,7 @@
     1: ['Сбалансированный', ''], 2: ['Чистый вокал', ''], 3: ['Бас', ''], 4: ['Классика', ''] };
   function eqPresets() {
     const m = model();
+    if (isT100()) return []; // T100 uses a separate, unverified preset mapping.
     const list = (m && m.eq) || [[101, 0], [102, 1], [103, 2], [104, 3]];
     return list.map(([t, id]) => ({ id, t, name: (EQ_NAMES[t] || ['Пресет ' + (id + 1)])[0], sub: (EQ_NAMES[t] || ['', ''])[1] })).sort((a, b) => a.id - b.id);
   }
@@ -326,7 +328,7 @@
       [4, I.ear, 'g', 'Автопауза', 'Пауза, когда снимаешь наушник'],
       [26, I.wind, 'c', 'Шумоподавление ветра', 'Меньше шума на улице'],
       [9, I.mic, 'v', 'Усиление голоса', 'Речь разборчивее'],
-    ].filter(([id]) => hasFeat(id) || (!Object.keys(st.features || {}).length && (id === 6 || id === 17)));
+    ].filter(([id]) => hasFeat(id) || (!isT100() && !Object.keys(st.features || {}).length && (id === 6 || id === 17)));
     return `<div class="topbar"><div><h1 style="font-size:26px">${esc(devName())}</h1><div class="sub" style="margin-top:6px">${statusPill()}</div></div>
         <button class="icon-btn" data-refresh>${I.refresh}</button></div>
       <div class="card hero buds-hero">
@@ -368,7 +370,7 @@
       hasFeat(29) ? tile(29, I.bass, 'c', 'Динамический бас', 'Усиление низких частот') : '',
     ].filter(Boolean);
     return `${topbar('Звук')}
-      <div class="section" style="margin-top:4px">Звуковой профиль</div>
+      ${isT100() ? '<p class="note">Пресеты T100 доступны в realme Link.</p>' : '<div class="section" style="margin-top:4px">Звуковой профиль</div>'}
       <div class="eqp">${presets.map((p) => `<button class="card eqcard ${st.eqPreset === p.id ? 'active' : ''}" data-eqp="${p.id}">
           <div class="eqviz">${[...Array(7)].map((_, k) => `<i style="height:${18 + Math.abs(Math.sin((k + 1) * (p.id + 2))) * 26}px"></i>`).join('')}</div>
           <div class="t">${p.name}</div>${p.sub ? `<div class="s">${p.sub}</div>` : ''}</button>`).join('')}</div>
@@ -388,13 +390,15 @@
   function vGest() {
     const g = S.st.gestures || {};
     const rows = gestureRows();
+    const canEdit = !isT100() || (S.st.connected && (hasCmd(0x0401) || Object.keys(g).length > 0));
+    const defaults = { 2: 'Воспроизведение / звонок', 3: 'Следующий трек', 4: S.side === 1 ? 'Тише' : 'Громче' };
     const hc = holdCycleRow();
     const { tops } = ancTable();
     const hm = S.st.holdMask;
     return `${topbar('Жесты')}
       <div class="anc" style="grid-template-columns:1fr 1fr;margin-bottom:12px"><span class="lens" style="width:calc((100% - 12px) / 2);transform:translateX(${S.side === 1 ? 0 : 100}%)"></span>
         <button style="height:48px" class="${S.side === 1 ? 'on' : ''}" data-side="1">Левый</button><button style="height:48px" class="${S.side === 2 ? 'on' : ''}" data-side="2">Правый</button></div>
-      <div class="card">${rows.map((r) => { const fn = g[`${S.side}:1:${r.act}`]; return `<div class="gest-row" data-gest="${r.act}"><span class="k">${r.title}</span><span class="v">${fn === undefined ? '—' : (FN_NAME[fn] || 'Код ' + fn)} ${I.chev}</span></div>`; }).join('')}</div>
+      <div class="card">${rows.map((r) => { const fn = g[`${S.side}:1:${r.act}`]; return `<div class="gest-row" ${canEdit ? `data-gest="${r.act}"` : ''}><span class="k">${r.title}</span><span class="v">${fn === undefined ? (canEdit ? '—' : defaults[r.act]) : (FN_NAME[fn] || 'Код ' + fn)} ${canEdit ? I.chev : ''}</span></div>`; }).join('')}</div>
       ${hc && tops.length > 1 ? `<div class="section">Что переключает удержание</div>
         <div class="card">${tops.map((x) => `<div class="gest-row" data-hold="${x.bit}"><span class="k">${MT[x.t]}</span>${sw(hm >= 0 && (hm & x.bit))}</div>`).join('')}
         <div class="note" style="margin-top:8px">Минимум ${hc.minSelectCount || 2} режима. Работает, если на удержание назначено «Режимы шумоподавления».</div></div>` : ''}
