@@ -18,6 +18,7 @@ public class BudsService extends Service {
     private static final String CHANNEL_ID = "buds_service";
     private static final int NOTIF_ID = 101;
     private BudsLink link;
+    private int lowBatteryWarnings;
     private final BudsLink.Listener listener = this::updateNotification;
 
     @Override
